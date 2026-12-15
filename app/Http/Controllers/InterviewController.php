@@ -4,37 +4,31 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\InterviewRequest;
 use App\Models\InterviewReport;
+use App\Support\InterviewCriteria;
+use App\Support\SignatureImage;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class InterviewController extends Controller
 {
-    public const ASPECTS = [
-        'Penampilan Kesehatan Fisik', 'Kepercayaan Diri', 'Komunikasi', 'Sikap',
-        'Motivasi Kerja', 'Pengetahuan & Keahlian',
-        'Kemampuan Komputer (MS Word/Excel)', 'Keterampilan Bahasa Inggris',
-        'Kesesuaian Minat dengan Kondisi Kerja', 'Safety',
-    ];
-
     public function create()
     {
-        return view('public.form', ['aspects' => self::ASPECTS]);
+        return view('public.form', [
+            'aspects' => InterviewCriteria::ASPECTS,
+            'scores' => InterviewCriteria::SCORES,
+        ]);
     }
 
     public function store(InterviewRequest $request)
     {
         $validated = $request->validated();
         $report = DB::transaction(function () use ($validated) {
-            $signaturePath = null;
-            if (!empty($validated['signature'])) {
-                $signaturePath = $this->saveSignature($validated['signature']);
-            }
+            $signaturePath = $this->signaturePath($validated);
             $report = InterviewReport::create([
-                ...collect($validated)->except(['signature', 'aspects'])->all(),
+                ...collect($validated)->except(['signature', 'signature_upload', 'remove_signature', 'aspects'])->all(),
                 'signature_path' => $signaturePath,
                 'created_by' => auth()->id(),
             ]);
-            foreach (self::ASPECTS as $aspect) {
+            foreach (array_keys(InterviewCriteria::ASPECTS) as $aspect) {
                 $assessment = $validated['aspects'][md5($aspect)] ?? null;
                 $report->assessments()->create([
                     'aspect' => $aspect,
@@ -52,13 +46,15 @@ class InterviewController extends Controller
         return view('public.success', compact('interview'));
     }
 
-    private function saveSignature(string $base64): string
+    private function signaturePath(array $validated): ?string
     {
-        $data = preg_replace('/^data:image\/\w+;base64,/', '', $base64);
-        $binary = base64_decode($data);
-        abort_if($binary === false, 422, 'Tanda tangan tidak valid.');
-        $path = 'signatures/' . uniqid('signature_', true) . '.png';
-        Storage::disk('public')->put($path, $binary);
-        return $path;
+        $signature = new SignatureImage;
+        if (isset($validated['signature_upload'])) {
+            return $signature->storeUploaded($validated['signature_upload']);
+        }
+
+        return ! empty($validated['signature'])
+            ? $signature->storeDataUrl($validated['signature'])
+            : null;
     }
 }

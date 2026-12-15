@@ -2,11 +2,97 @@
 @section('title','Edit Laporan Interview')
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-3"><h1 class="h3 fw-bold mb-0">Edit Laporan Interview</h1><a href="{{ route('admin.reports.show',$report) }}" class="btn btn-outline-secondary">Kembali</a></div>
-<form method="POST" action="{{ route('admin.reports.update',$report) }}" id="editForm">@csrf @method('PUT')
+<form method="POST" action="{{ route('admin.reports.update',$report) }}" id="editForm" enctype="multipart/form-data">@csrf @method('PUT')
 <input type="hidden" name="signature" id="signatureInput">
+<input type="hidden" name="remove_signature" id="removeSignatureInput" value="0">
 <div class="card-ppa p-4 mb-3"><h2 class="h5 fw-bold mb-3">Identitas Pelamar</h2><div class="row g-3"><div class="col-md-6"><label class="form-label">Nama Pelamar *</label><input name="applicant_name" value="{{ old('applicant_name',$report->applicant_name) }}" class="form-control" required></div><div class="col-md-6"><label class="form-label">Target Posisi *</label><input name="target_position" value="{{ old('target_position',$report->target_position) }}" class="form-control" required></div><div class="col-md-6"><label class="form-label">Department *</label><input name="department" value="{{ old('department',$report->department) }}" class="form-control" required></div><div class="col-md-6"><label class="form-label">Tanggal Interview *</label><input type="date" name="interview_date" value="{{ old('interview_date',$report->interview_date->format('Y-m-d')) }}" class="form-control" required></div></div></div>
-<div class="card-ppa p-4 mb-3"><h2 class="h5 fw-bold mb-3">Penilaian</h2><div class="table-responsive"><table class="table table-ppa"><thead><tr><th>Aspek</th>@foreach(['Sangat Kurang','Kurang','Cukup','Baik','Sangat Baik'] as $s)<th class="text-center">{{ $s }}</th>@endforeach<th>Catatan</th></tr></thead><tbody>@foreach($aspects as $aspect)@php $key=md5($aspect); $assessment=$report->assessments->firstWhere('aspect',$aspect); $chosen=old("aspects.$key.score",$assessment?->score); @endphp<tr><td>{{ $aspect }}</td>@foreach(['Sangat Kurang','Kurang','Cukup','Baik','Sangat Baik'] as $s)<td class="text-center"><input type="radio" name="aspects[{{ $key }}][score]" value="{{ $s }}" {{ $chosen==$s?'checked':'' }} required></td>@endforeach<td><textarea name="aspects[{{ $key }}][notes]" class="form-control form-control-sm" rows="2">{{ old("aspects.$key.notes",$assessment?->notes) }}</textarea></td></tr>@endforeach</tbody></table></div></div>
-<div class="card-ppa p-4 mb-3"><div class="row g-3"><div class="col-md-6"><label class="form-label">Keterangan Tambahan</label><textarea name="additional_notes" class="form-control" rows="4">{{ old('additional_notes',$report->additional_notes) }}</textarea></div><div class="col-md-6"><label class="form-label">Saran / Catatan Interview</label><textarea name="interview_suggestions" class="form-control" rows="4">{{ old('interview_suggestions',$report->interview_suggestions) }}</textarea></div><div class="col-md-4"><label class="form-label">Rekomendasi Grade *</label><input name="recommendation_grade" value="{{ old('recommendation_grade',$report->recommendation_grade) }}" class="form-control" required></div><div class="col-md-4"><label class="form-label">Rekomendasi Posisi *</label><input name="recommendation_position" value="{{ old('recommendation_position',$report->recommendation_position) }}" class="form-control" required></div><div class="col-md-4"><label class="form-label">Keputusan *</label><select name="decision" class="form-select" required><option value="Diterima" {{ old('decision',$report->decision)=='Diterima'?'selected':'' }}>Diterima</option><option value="Ditolak" {{ old('decision',$report->decision)=='Ditolak'?'selected':'' }}>Ditolak</option></select></div><div class="col-md-4"><label class="form-label">Lokasi</label><input name="location" value="{{ old('location',$report->location) }}" class="form-control"></div><div class="col-md-4"><label class="form-label">Tanggal Tanda Tangan</label><input type="date" name="signature_date" value="{{ old('signature_date',optional($report->signature_date)->format('Y-m-d')) }}" class="form-control"></div><div class="col-md-4"><label class="form-label">Nama Penanda Tangan</label><input name="signer_name" value="{{ old('signer_name',$report->signer_name) }}" class="form-control"></div></div></div>
+<div class="card-ppa p-4 mb-3">
+    <h2 class="h5 fw-bold mb-3">Penilaian</h2>
+    <div class="table-responsive assessment-wrap">
+        <table class="assessment-table">
+            <colgroup><col style="width:15%"><col style="width:17%"><col span="5" style="width:5.5%"><col style="width:18.5%"><col style="width:22%"></colgroup>
+            <thead>
+                <tr>
+                    <th rowspan="2">Aspek yang Dinilai</th>
+                    <th rowspan="2">Gambaran Aspek Bila Skor Rendah</th>
+                    <th colspan="5">Nilai [beri tanda (V) pada kotak yang sesuai]</th>
+                    <th rowspan="2">Gambaran Aspek Bila Skor Tinggi</th>
+                    <th rowspan="2">Catatan</th>
+                </tr>
+                <tr>@foreach($scores as $score)<th>{{ $score }}</th>@endforeach</tr>
+            </thead>
+            <tbody>
+                @foreach($aspects as $aspectKey => $aspect)
+                    @php
+                        $key = md5($aspectKey);
+                        $assessment = $report->assessments->firstWhere('aspect', $aspectKey);
+                        $chosen = old("aspects.$key.score", $assessment?->score);
+                    @endphp
+                    <tr>
+                        <td><strong>{{ $aspect['label'] }}</strong></td>
+                        <td>@foreach($aspect['low'] as $description)<div class="assessment-criterion">{{ $description }}</div>@endforeach</td>
+                        @foreach($scores as $score)
+                            <td><label class="score-option"><input type="radio" name="aspects[{{ $key }}][score]" value="{{ $score }}" {{ $chosen==$score?'checked':'' }} required aria-label="{{ $score }} untuk {{ $aspect['label'] }}"></label></td>
+                        @endforeach
+                        <td>@foreach($aspect['high'] as $description)<div class="assessment-criterion">{{ $description }}</div>@endforeach</td>
+                        <td><textarea name="aspects[{{ $key }}][notes]" class="form-control form-control-sm" rows="2" aria-label="Catatan {{ $aspect['label'] }}">{{ old("aspects.$key.notes",$assessment?->notes) }}</textarea></td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+</div>
+<div class="card-ppa p-4 mb-3">
+    <h2 class="h5 fw-bold mb-3">Keterangan, Rekomendasi &amp; Tanda Tangan</h2>
+    <div class="row g-3">
+        <div class="col-md-6"><label class="form-label">Keterangan Tambahan</label><textarea name="additional_notes" class="form-control" rows="4">{{ old('additional_notes',$report->additional_notes) }}</textarea></div>
+        <div class="col-md-6"><label class="form-label">Catatan Interview</label><textarea name="interview_suggestions" class="form-control" rows="4">{{ old('interview_suggestions',$report->interview_suggestions) }}</textarea></div>
+        <div class="col-md-4"><label class="form-label">Rekomendasi Grade *</label><input name="recommendation_grade" value="{{ old('recommendation_grade',$report->recommendation_grade) }}" class="form-control" required></div>
+        <div class="col-md-4"><label class="form-label">Rekomendasi Posisi *</label><input name="recommendation_position" value="{{ old('recommendation_position',$report->recommendation_position) }}" class="form-control" required></div>
+        <div class="col-md-4"><label class="form-label">Keputusan *</label><select name="decision" class="form-select" required><option value="Diterima" {{ old('decision',$report->decision)=='Diterima'?'selected':'' }}>Diterima</option><option value="Ditolak" {{ old('decision',$report->decision)=='Ditolak'?'selected':'' }}>Ditolak</option></select></div>
+        <div class="col-md-4"><label class="form-label">Lokasi</label><input name="location" value="{{ old('location',$report->location) }}" class="form-control"></div>
+        <div class="col-md-4"><label class="form-label">Tanggal Tanda Tangan</label><input type="date" name="signature_date" value="{{ old('signature_date',optional($report->signature_date)->format('Y-m-d')) }}" class="form-control"></div>
+        <div class="col-md-4"><label class="form-label">Nama Penanda Tangan</label><input name="signer_name" value="{{ old('signer_name',$report->signer_name) }}" class="form-control"></div>
+        <div class="col-12">
+            <label class="form-label fw-semibold">Tanda Tangan Digital</label>
+            <div class="signature-box"><canvas id="signatureCanvas"></canvas></div>
+            <div class="mt-2 d-flex gap-2">
+                <button type="button" class="btn btn-primary-ppa btn-sm" id="saveSignature">Simpan Tanda Tangan Digital</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="clearSignature">Ulangi / Hapus</button>
+            </div>
+        </div>
+        <div class="col-md-6"><label for="signatureUpload" class="form-label fw-semibold">Ganti dengan foto tanda tangan (JPG, JPEG, PNG; maksimal 2 MB)</label><input type="file" name="signature_upload" id="signatureUpload" class="form-control" accept="image/jpeg,image/png"></div>
+        <div class="col-12">
+            <div id="signaturePreviewWrap" class="signature-preview {{ $report->signature_path ? '' : 'd-none' }}">
+                <span class="form-label fw-semibold d-block">Pratinjau tanda tangan</span>
+                <img id="signaturePreview" @if($report->signature_path) src="{{ asset('storage/'.$report->signature_path) }}" @endif alt="Pratinjau tanda tangan">
+                <div class="mt-2"><button type="button" class="btn btn-outline-danger btn-sm" id="removeSignature">Hapus tanda tangan saat ini / gambar yang dipilih</button></div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+const canvas=document.getElementById('signatureCanvas'),ctx=canvas.getContext('2d');
+const signatureInput=document.getElementById('signatureInput'),upload=document.getElementById('signatureUpload');
+const previewWrap=document.getElementById('signaturePreviewWrap'),preview=document.getElementById('signaturePreview');
+const removeInput=document.getElementById('removeSignatureInput');
+const persistedSignatureUrl=@json($report->signature_path ? asset('storage/'.$report->signature_path) : null);
+let drawing=false,hasDrawing=false;
+function resizeCanvas(){const rect=canvas.getBoundingClientRect(),ratio=window.devicePixelRatio||1;canvas.width=rect.width*ratio;canvas.height=180*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);ctx.lineWidth=2;ctx.lineCap='round';ctx.strokeStyle='#111'}
+function showPreview(src){preview.src=src;previewWrap.classList.remove('d-none')}
+function hidePreview(){preview.removeAttribute('src');previewWrap.classList.add('d-none')}
+function restorePreview(){if(upload.files.length){const reader=new FileReader();reader.onload=()=>showPreview(reader.result);reader.readAsDataURL(upload.files[0]);return}if(removeInput.value==='1'){hidePreview();return}if(persistedSignatureUrl)showPreview(persistedSignatureUrl);else hidePreview()}
+function point(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+resizeCanvas();window.addEventListener('resize',resizeCanvas);
+canvas.addEventListener('pointerdown',e=>{drawing=true;hasDrawing=true;canvas.setPointerCapture(e.pointerId);const p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y)});
+canvas.addEventListener('pointermove',e=>{if(!drawing)return;const p=point(e);ctx.lineTo(p.x,p.y);ctx.stroke()});
+canvas.addEventListener('pointerup',()=>drawing=false);canvas.addEventListener('pointercancel',()=>drawing=false);
+document.getElementById('clearSignature').onclick=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);hasDrawing=false;signatureInput.value='';restorePreview()};
+document.getElementById('saveSignature').onclick=()=>{if(!hasDrawing){alert('Gambar tanda tangan terlebih dahulu.');return}signatureInput.value=canvas.toDataURL('image/png');upload.value='';removeInput.value='0';showPreview(signatureInput.value);alert('Tanda tangan digital siap disimpan.')};
+upload.addEventListener('change',()=>{if(!upload.files.length){restorePreview();return}const file=upload.files[0];if(file.size>2*1024*1024){upload.value='';alert('Ukuran gambar tanda tangan maksimal 2 MB.');restorePreview();return}const reader=new FileReader();reader.onload=()=>showPreview(reader.result);reader.readAsDataURL(file);signatureInput.value='';removeInput.value='0'});
+document.getElementById('removeSignature').onclick=()=>{upload.value='';signatureInput.value='';ctx.clearRect(0,0,canvas.width,canvas.height);hasDrawing=false;removeInput.value=persistedSignatureUrl?'1':'0';hidePreview()};
+document.getElementById('editForm').addEventListener('submit',()=>{if(hasDrawing)signatureInput.value=canvas.toDataURL('image/png')});
+</script>
 <div class="d-flex justify-content-end"><button class="btn btn-primary-ppa px-4">Simpan Perubahan</button></div>
 </form>
 @endsection

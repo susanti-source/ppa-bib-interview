@@ -12,8 +12,8 @@
 <div class="app-shell">
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
-            <img src="/images/logo-ppa.png" alt="PPA">
-            <div class="brand-text"><strong>PPA BIB</strong><span>Interview System</span></div>
+            <img src="/images/logo-ppa-sidebar.jpeg" alt="Logo PT Putra Perkasa Abadi">
+            <div class="brand-text"><strong>PT PUTRA PERKASA ABADI</strong><span>Site BIB</span></div>
         </div>
         <nav class="sidebar-nav">
             <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'active' : '' }}"><i class="bi bi-grid-fill"></i><span class="nav-label">Dashboard</span></a>
@@ -44,7 +44,7 @@
                 </ul>
             </div>
         </header>
-        <div class="content">
+        <div class="content @yield('content-class')">
             @if(session('success'))
                 <div class="alert alert-success alert-dismissible fade show"><i class="bi bi-check-circle me-2"></i>{{ session('success') }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
             @endif

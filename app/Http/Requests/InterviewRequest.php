@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use App\Support\InterviewCriteria;
 
 class InterviewRequest extends FormRequest
 {
@@ -14,7 +15,6 @@ class InterviewRequest extends FormRequest
 
     public function rules(): array
     {
-        $scores = ['Sangat Kurang', 'Kurang', 'Cukup', 'Baik', 'Sangat Baik'];
         $rules = [
             'applicant_name' => ['required', 'string', 'max:255'],
             'target_position' => ['required', 'string', 'max:255'],
@@ -28,18 +28,14 @@ class InterviewRequest extends FormRequest
             'location' => ['nullable', 'string', 'max:255'],
             'signature_date' => ['nullable', 'date'],
             'signer_name' => ['nullable', 'string', 'max:255'],
-            'signature' => ['nullable', 'string'],
+            'signature' => ['nullable', 'string', 'max:2800000'],
+            'signature_upload' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+            'remove_signature' => ['sometimes', 'boolean'],
         ];
 
-        $aspects = [
-            'Penampilan Kesehatan Fisik', 'Kepercayaan Diri', 'Komunikasi', 'Sikap',
-            'Motivasi Kerja', 'Pengetahuan & Keahlian',
-            'Kemampuan Komputer (MS Word/Excel)', 'Keterampilan Bahasa Inggris',
-            'Kesesuaian Minat dengan Kondisi Kerja', 'Safety',
-        ];
-        foreach ($aspects as $aspect) {
+        foreach (array_keys(InterviewCriteria::ASPECTS) as $aspect) {
             $key = 'aspects.' . md5($aspect);
-            $rules[$key . '.score'] = ['required', Rule::in($scores)];
+            $rules[$key . '.score'] = ['required', Rule::in(InterviewCriteria::SCORES)];
             $rules[$key . '.notes'] = ['nullable', 'string'];
         }
         return $rules;

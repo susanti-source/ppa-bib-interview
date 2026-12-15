@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\InterviewRequest;
 use App\Models\InterviewReport;
+use App\Support\InterviewCriteria;
+use App\Support\SignatureImage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -51,29 +53,33 @@ class AdminController extends Controller
     public function edit(InterviewReport $report)
     {
         $report->load('assessments');
-        return view('admin.reports.edit', ['report' => $report, 'aspects' => InterviewController::ASPECTS]);
+        return view('admin.reports.edit', [
+            'report' => $report,
+            'aspects' => InterviewCriteria::ASPECTS,
+            'scores' => InterviewCriteria::SCORES,
+        ]);
     }
 
     public function update(InterviewRequest $request, InterviewReport $report)
     {
         $validated = $request->validated();
-        DB::transaction(function () use ($validated, $report) {
-            $signaturePath = $report->signature_path;
-            if (!empty($validated['signature'])) {
-                $binary = base64_decode(preg_replace('/^data:image\/\w+;base64,/', '', $validated['signature']));
-                if ($binary !== false) {
-                    if ($signaturePath) {
-                        Storage::disk('public')->delete($signaturePath);
-                    }
-                    $signaturePath = 'signatures/' . uniqid('signature_', true) . '.png';
-                    Storage::disk('public')->put($signaturePath, $binary);
-                }
-            }
+        $previousSignaturePath = $report->signature_path;
+        $signature = new SignatureImage;
+        $signaturePath = $previousSignaturePath;
+        if (isset($validated['signature_upload'])) {
+            $signaturePath = $signature->storeUploaded($validated['signature_upload']);
+        } elseif (! empty($validated['signature'])) {
+            $signaturePath = $signature->storeDataUrl($validated['signature']);
+        } elseif (! empty($validated['remove_signature'])) {
+            $signaturePath = null;
+        }
+
+        DB::transaction(function () use ($validated, $report, $signaturePath) {
             $report->update([
-                ...collect($validated)->except(['signature', 'aspects'])->all(),
+                ...collect($validated)->except(['signature', 'signature_upload', 'remove_signature', 'aspects'])->all(),
                 'signature_path' => $signaturePath,
             ]);
-            foreach (InterviewController::ASPECTS as $aspect) {
+            foreach (array_keys(InterviewCriteria::ASPECTS) as $aspect) {
                 $assessment = $validated['aspects'][md5($aspect)] ?? null;
                 $report->assessments()->updateOrCreate(
                     ['aspect' => $aspect],
@@ -81,6 +87,9 @@ class AdminController extends Controller
                 );
             }
         });
+        if ($previousSignaturePath && $previousSignaturePath !== $signaturePath) {
+            Storage::disk('public')->delete($previousSignaturePath);
+        }
         return redirect()->route('admin.reports.show', $report)->with('success', 'Laporan berhasil diperbarui.');
     }
 

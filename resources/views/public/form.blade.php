@@ -17,9 +17,10 @@
 <main class="public-container">
     <h1 class="h3 fw-bold text-center mb-4">LAPORAN HASIL INTERVIEW</h1>
     @if($errors->any())<div class="alert alert-danger"><strong>Mohon lengkapi data berikut:</strong><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-    <form method="POST" action="{{ route('interview.store') }}" id="interviewForm">
+    <form method="POST" action="{{ route('interview.store') }}" id="interviewForm" enctype="multipart/form-data">
         @csrf
         <input type="hidden" name="signature" id="signatureInput">
+        <input type="hidden" name="remove_signature" id="removeSignatureInput" value="0">
         <section class="form-section">
             <div class="form-section-title">A. Identitas Pelamar</div>
             <div class="form-section-body">
@@ -35,16 +36,28 @@
             <div class="form-section-title">B. Aspek Penilaian Interview</div>
             <div class="form-section-body assessment-wrap">
                 <table class="assessment-table">
-                    <thead><tr><th style="width:220px;text-align:left">Aspek yang Dinilai</th><th>Sangat Kurang</th><th>Kurang</th><th>Cukup</th><th>Baik</th><th>Sangat Baik</th><th style="width:180px">Catatan</th></tr></thead>
-                    <tbody>
-                    @foreach($aspects as $aspect)
-                        @php $key=md5($aspect); $chosen=old("aspects.$key.score"); @endphp
+                    <colgroup><col style="width:15%"><col style="width:17%"><col span="5" style="width:5.5%"><col style="width:18.5%"><col style="width:22%"></colgroup>
+                    <thead>
                         <tr>
-                            <td><strong>{{ $aspect }}</strong></td>
-                            @foreach(['Sangat Kurang','Kurang','Cukup','Baik','Sangat Baik'] as $score)
-                                <td><label class="score-option"><input type="radio" name="aspects[{{ $key }}][score]" value="{{ $score }}" {{ $chosen==$score?'checked':'' }} required aria-label="{{ $score }} untuk {{ $aspect }}"></label></td>
+                            <th rowspan="2">Aspek yang Dinilai</th>
+                            <th rowspan="2">Gambaran Aspek Bila Skor Rendah</th>
+                            <th colspan="5">Nilai [beri tanda (V) pada kotak yang sesuai]</th>
+                            <th rowspan="2">Gambaran Aspek Bila Skor Tinggi</th>
+                            <th rowspan="2">Catatan</th>
+                        </tr>
+                        <tr>@foreach($scores as $score)<th>{{ $score }}</th>@endforeach</tr>
+                    </thead>
+                    <tbody>
+                    @foreach($aspects as $aspectKey => $aspect)
+                        @php $key=md5($aspectKey); $chosen=old("aspects.$key.score"); @endphp
+                        <tr>
+                            <td><strong>{{ $aspect['label'] }}</strong></td>
+                            <td>@foreach($aspect['low'] as $description)<div class="assessment-criterion">{{ $description }}</div>@endforeach</td>
+                            @foreach($scores as $score)
+                                <td><label class="score-option"><input type="radio" name="aspects[{{ $key }}][score]" value="{{ $score }}" {{ $chosen==$score?'checked':'' }} required aria-label="{{ $score }} untuk {{ $aspect['label'] }}"></label></td>
                             @endforeach
-                            <td><textarea name="aspects[{{ $key }}][notes]" class="form-control form-control-sm" rows="2">{{ old("aspects.$key.notes") }}</textarea></td>
+                            <td>@foreach($aspect['high'] as $description)<div class="assessment-criterion">{{ $description }}</div>@endforeach</td>
+                            <td><textarea name="aspects[{{ $key }}][notes]" class="form-control form-control-sm" rows="2" aria-label="Catatan {{ $aspect['label'] }}">{{ old("aspects.$key.notes") }}</textarea></td>
                         </tr>
                     @endforeach
                     </tbody>
@@ -55,7 +68,7 @@
             <div class="form-section-title">C. Keterangan Tambahan & Saran</div>
             <div class="form-section-body row g-3">
                 <div class="col-md-6"><label class="form-label fw-semibold">Keterangan Tambahan</label><textarea name="additional_notes" class="form-control" rows="5">{{ old('additional_notes') }}</textarea></div>
-                <div class="col-md-6"><label class="form-label fw-semibold">Saran / Catatan Interview</label><textarea name="interview_suggestions" class="form-control" rows="5">{{ old('interview_suggestions') }}</textarea></div>
+                <div class="col-md-6"><label class="form-label fw-semibold">Catatan Interview</label><textarea name="interview_suggestions" class="form-control" rows="5">{{ old('interview_suggestions') }}</textarea></div>
             </div>
         </section>
         <section class="form-section">
@@ -79,8 +92,17 @@
                 <label class="form-label fw-semibold">Tanda Tangan Digital</label>
                 <div class="signature-box"><canvas id="signatureCanvas"></canvas></div>
                 <div class="mt-2 d-flex gap-2">
-                    <button type="button" class="btn btn-primary-ppa btn-sm" id="saveSignature"><i class="bi bi-check2"></i> Simpan Tanda Tangan</button>
+                    <button type="button" class="btn btn-primary-ppa btn-sm" id="saveSignature"><i class="bi bi-check2"></i> Simpan Tanda Tangan Digital</button>
                     <button type="button" class="btn btn-outline-secondary btn-sm" id="clearSignature"><i class="bi bi-arrow-counterclockwise"></i> Ulangi / Hapus</button>
+                </div>
+                <div class="mt-3">
+                    <label for="signatureUpload" class="form-label fw-semibold">Atau unggah foto tanda tangan (JPG, JPEG, PNG; maksimal 2 MB)</label>
+                    <input type="file" name="signature_upload" id="signatureUpload" class="form-control" accept="image/jpeg,image/png">
+                </div>
+                <div id="signaturePreviewWrap" class="signature-preview mt-3 d-none">
+                    <span class="form-label fw-semibold d-block">Pratinjau tanda tangan</span>
+                    <img id="signaturePreview" alt="Pratinjau tanda tangan">
+                    <div class="mt-2"><button type="button" class="btn btn-outline-secondary btn-sm" id="removeSignature">Ganti / Hapus Gambar</button></div>
                 </div>
             </div>
         </section>
@@ -92,15 +114,26 @@
 </main>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-const canvas=document.getElementById('signatureCanvas'),ctx=canvas.getContext('2d');let drawing=false;
-function resizeCanvas(){const rect=canvas.getBoundingRect?.()||canvas.getBoundingClientRect();canvas.width=rect.width;canvas.height=180;ctx.lineWidth=2;ctx.lineCap='round';ctx.strokeStyle='#111'}
+const canvas=document.getElementById('signatureCanvas'),ctx=canvas.getContext('2d');
+const signatureInput=document.getElementById('signatureInput'),upload=document.getElementById('signatureUpload');
+const previewWrap=document.getElementById('signaturePreviewWrap'),preview=document.getElementById('signaturePreview');
+const removeInput=document.getElementById('removeSignatureInput');
+let drawing=false,hasDrawing=false;
+function resizeCanvas(){const rect=canvas.getBoundingClientRect(),ratio=window.devicePixelRatio||1;canvas.width=rect.width*ratio;canvas.height=180*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);ctx.lineWidth=2;ctx.lineCap='round';ctx.strokeStyle='#111'}
+function showPreview(src){preview.src=src;previewWrap.classList.remove('d-none')}
+function hidePreview(){preview.removeAttribute('src');previewWrap.classList.add('d-none')}
+function restorePreview(){if(!upload.files.length){hidePreview();return}const reader=new FileReader();reader.onload=()=>showPreview(reader.result);reader.readAsDataURL(upload.files[0])}
+function point(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
 resizeCanvas();window.addEventListener('resize',resizeCanvas);
-function point(e){const r=canvas.getBoundingClientRect(),p=e.touches?e.touches[0]:e;return{x:p.clientX-r.left,y:p.clientY-r.top}}
-canvas.addEventListener('pointerdown',e=>{drawing=true;const p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y)});
+canvas.addEventListener('pointerdown',e=>{drawing=true;hasDrawing=true;canvas.setPointerCapture(e.pointerId);const p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y)});
 canvas.addEventListener('pointermove',e=>{if(!drawing)return;const p=point(e);ctx.lineTo(p.x,p.y);ctx.stroke()});
-canvas.addEventListener('pointerup',()=>drawing=false);canvas.addEventListener('pointerleave',()=>drawing=false);
-document.getElementById('clearSignature').onclick=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);document.getElementById('signatureInput').value=''};
-document.getElementById('saveSignature').onclick=()=>{document.getElementById('signatureInput').value=canvas.toDataURL('image/png');alert('Tanda tangan tersimpan untuk dikirim.')};
+canvas.addEventListener('pointerup',()=>drawing=false);canvas.addEventListener('pointercancel',()=>drawing=false);
+document.getElementById('clearSignature').onclick=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);hasDrawing=false;signatureInput.value='';restorePreview()};
+document.getElementById('saveSignature').onclick=()=>{if(!hasDrawing){alert('Gambar tanda tangan terlebih dahulu.');return}signatureInput.value=canvas.toDataURL('image/png');upload.value='';removeInput.value='0';showPreview(signatureInput.value);alert('Tanda tangan digital siap disimpan.')};
+upload.addEventListener('change',()=>{if(!upload.files.length)return;const file=upload.files[0];if(file.size>2*1024*1024){upload.value='';alert('Ukuran gambar tanda tangan maksimal 2 MB.');return}const reader=new FileReader();reader.onload=()=>showPreview(reader.result);reader.readAsDataURL(file);signatureInput.value='';removeInput.value='0'});
+document.getElementById('removeSignature').onclick=()=>{upload.value='';signatureInput.value='';ctx.clearRect(0,0,canvas.width,canvas.height);hasDrawing=false;hidePreview()};
+document.getElementById('interviewForm').addEventListener('submit',()=>{if(hasDrawing)signatureInput.value=canvas.toDataURL('image/png')});
+document.getElementById('interviewForm').addEventListener('reset',()=>{setTimeout(()=>{ctx.clearRect(0,0,canvas.width,canvas.height);hasDrawing=false;signatureInput.value='';removeInput.value='0';hidePreview()},0)});
 </script>
 </body>
 </html>

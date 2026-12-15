@@ -27,7 +27,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/laporan/{report}/edit', [AdminController::class, 'edit'])->name('admin.reports.edit');
     Route::put('/laporan/{report}', [AdminController::class, 'update'])->name('admin.reports.update');
     Route::delete('/laporan/{report}', [AdminController::class, 'destroy'])->name('admin.reports.destroy');
-    Route::get('/laporan/{report}/pdf', [ReportPdfController::class, 'download'])->name('admin.reports.pdf');
+    Route::get('/laporan/{report}/pdf', [ReportPdfController::class, 'preview'])->name('admin.reports.pdf');
+    Route::get('/laporan/{report}/pdf/inline', [ReportPdfController::class, 'inline'])->name('admin.reports.pdf.inline');
+    Route::get('/laporan/{report}/pdf/download', [ReportPdfController::class, 'download'])->name('admin.reports.pdf.download');
     Route::get('/pengaturan-akun', [AdminController::class, 'settings'])->name('admin.settings');
     Route::put('/pengaturan-akun', [AdminController::class, 'updateSettings'])->name('admin.settings.update');
 });

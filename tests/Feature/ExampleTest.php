@@ -39,7 +39,9 @@ class ExampleTest extends TestCase
             'Penampilan Kesehatan Fisik', 'Kepercayaan Diri', 'Komunikasi', 'Sikap',
             'Motivasi Kerja', 'Pengetahuan & Keahlian',
             'Kemampuan Komputer (MS Word/Excel)', 'Keterampilan Bahasa Inggris',
-            'Kesesuaian Minat dengan Kondisi Kerja', 'Safety',
+            'Kesesuaian Minat dengan Kondisi Kerja',
+            'Safety - Pengetahuan Keselamatan Kerja', 'Safety - Pemahaman Bahaya',
+            'Safety - Safety Talk/P5M',
         ];
         $assessment = [];
         foreach ($aspects as $aspect) {
@@ -64,6 +66,6 @@ class ExampleTest extends TestCase
 
         $response->assertRedirect();
         $this->assertDatabaseHas('interview_reports', ['applicant_name' => 'Pelamar Uji']);
-        $this->assertDatabaseCount('interview_assessments', 10);
+        $this->assertDatabaseCount('interview_assessments', 12);
     }
 }
