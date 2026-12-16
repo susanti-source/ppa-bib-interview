@@ -69,14 +69,14 @@ class AdminController extends Controller
         if (isset($validated['signature_upload'])) {
             $signaturePath = $signature->storeUploaded($validated['signature_upload']);
         } elseif (! empty($validated['signature'])) {
-            $signaturePath = $signature->storeDataUrl($validated['signature']);
+            $signaturePath = $signature->storeDataUrl($validated['signature'], $validated['signature_source'] ?? 'digital');
         } elseif (! empty($validated['remove_signature'])) {
             $signaturePath = null;
         }
 
         DB::transaction(function () use ($validated, $report, $signaturePath) {
             $report->update([
-                ...collect($validated)->except(['signature', 'signature_upload', 'remove_signature', 'aspects'])->all(),
+                ...collect($validated)->except(['signature', 'signature_source', 'signature_upload', 'remove_signature', 'aspects'])->all(),
                 'signature_path' => $signaturePath,
             ]);
             foreach (array_keys(InterviewCriteria::ASPECTS) as $aspect) {

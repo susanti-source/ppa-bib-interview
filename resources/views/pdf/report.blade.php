@@ -35,23 +35,24 @@
         .assessment .criteria div + div { margin-top: .4mm; padding-top: .4mm; border-top: .4pt dotted #aaa; }
         .assessment .score-box { text-align: center; vertical-align: middle; }
         .assessment .marked { color: #111; font-weight: bold; font-size: 6pt; }
-        .remarks { width: 100%; margin-top: 1mm; }
-        .remarks th { padding: .5mm 1mm; background: #eeeeee; color: #222; text-align: left; text-decoration: underline; font-size: 5.4pt; }
-        .remarks td { padding: .6mm 1mm; border-bottom: .6pt solid #222; vertical-align: top; }
-        .remarks .label { width: 16%; font-weight: bold; }
-        .recommendations { width: 100%; margin-top: 1mm; }
-        .recommendations td { padding: .5mm 1mm; border-bottom: .6pt solid #222; }
-        .recommendations .label { width: 18%; font-weight: bold; }
-        .recommendations .required { width: 18%; color: #444; text-align: right; font-style: italic; }
+        .remarks { width: 100%; margin-top: 1mm; table-layout: fixed; }
+        .remarks th { padding: .7mm 1mm; border: .6pt solid #999; background: #fff; color: #222; text-align: left; text-decoration: underline; font-size: 5.4pt; }
+        .remarks td { padding: .6mm 0; border-bottom: .6pt solid #222; vertical-align: top; text-align: left; }
+        .remarks .label { width: 31mm; padding-left: 1mm; font-weight: bold; }
+        .remarks .colon { width: 3mm; padding-right: 0; padding-left: 0; }
+        .remarks .content { width: 160mm; padding-right: 0; padding-left: 0; text-align: left; }
+        .remarks .continuation-line { height: 5mm; padding: 0; border-bottom: .6pt solid #222; }
         .closing { width: 100%; margin-top: 1mm; }
         .closing td { width: 50%; vertical-align: top; }
-        .decision { width: 100%; }
+        .decision { width: 100%; table-layout: fixed; }
         .decision td { padding: .5mm; vertical-align: middle; }
-        .decision-box { width: 6mm; height: 4mm; border: .8pt solid #222; text-align: center; color: #111; font-weight: bold; }
-        .signature { text-align: center; }
-        .signature-image { display: block; max-width: 30mm; max-height: 12mm; width: auto; height: auto; margin: .5mm auto; }
-        .signature-line { margin: 18mm auto .5mm; width: 48mm; border-bottom: .6pt solid #222; }
-        .footer { position: fixed; bottom: -6mm; left: 0; right: 0; height: 21mm; color: #555; text-align: center; font-size: 4.6pt; line-height: 1.12; }
+        .decision-box { width: 31mm; height: 4mm; border: .8pt solid #222; text-align: center; color: #111; font-weight: bold; }
+        .signature { text-align: center; vertical-align: top; }
+        .signature-date { margin-bottom: 4mm; }
+        .signature-image-wrap { width: 48mm; height: 14mm; margin: 0 auto; background: #fff; }
+        .signature-image { display: block; max-width: 30mm; max-height: 11mm; width: auto; height: auto; margin: 0 auto; }
+        .signature-name { width: 48mm; margin: .5mm auto 0; padding-bottom: .5mm; border-bottom: .6pt dotted #222; font-weight: bold; }
+        .footer { position: fixed; bottom: -6mm; left: 0; right: 0; height: 21mm; color: #555; text-align: center; font-size: 6pt; line-height: 1.2; }
         .footer-pattern { position: absolute; top: 0; left: 0; width: 100%; height: 21mm; }
         .footer-rule { position: relative; height: 1.8mm; background: #f0bf22; }
         .footer-content { position: relative; padding-top: 3mm; }
@@ -115,14 +116,24 @@
 </table>
 
 <table class="remarks">
-    <tr><th colspan="2">KETERANGAN TAMBAHAN &amp; SARAN</th></tr>
-    <tr><td class="label">Catatan Interview</td><td>{{ $report->interview_suggestions ?: '-' }}</td></tr>
-    <tr><td class="label">Keterangan Tambahan</td><td>{{ $report->additional_notes ?: '-' }}</td></tr>
-</table>
-
-<table class="recommendations">
-    <tr><td class="label">Rekomendasi Grade</td><td>{{ $report->recommendation_grade }}</td><td class="required">(Wajib diisi)</td></tr>
-    <tr><td class="label">Rekomendasi Posisi</td><td>{{ $report->recommendation_position }}</td><td class="required">(Wajib diisi)</td></tr>
+    <colgroup><col style="width:31mm"><col style="width:3mm"><col style="width:160mm"></colgroup>
+    <tr><th colspan="3">KETERANGAN TAMBAHAN &amp; SARAN</th></tr>
+    <tr>
+        <td class="label" style="width:31mm">Catatan Interview</td>
+        <td class="colon" style="width:3mm">:</td>
+        <td class="content" style="width:160mm">{{ $report->interview_suggestions ?: '-' }}</td>
+    </tr>
+    <tr><td colspan="3" class="continuation-line"></td></tr>
+    <tr>
+        <td class="label" style="width:31mm">Rekomendasi Grade</td>
+        <td class="colon" style="width:3mm">:</td>
+        <td class="content" style="width:160mm">{{ $report->recommendation_grade }}</td>
+    </tr>
+    <tr>
+        <td class="label" style="width:31mm">Rekomendasi Posisi</td>
+        <td class="colon" style="width:3mm">:</td>
+        <td class="content" style="width:160mm">{{ $report->recommendation_position }}</td>
+    </tr>
 </table>
 
 <table class="closing">
@@ -134,13 +145,17 @@
             </table>
         </td>
         <td class="signature">
-            {{ $report->location ?: 'Tanah Bumbu' }}, {{ optional($report->signature_date)->format('d/m/Y') ?: $report->interview_date->format('d/m/Y') }}
-            @if($report->signature_path)
-                <img class="signature-image" src="{{ \Illuminate\Support\Facades\Storage::disk('public')->path($report->signature_path) }}" alt="Tanda tangan">
-            @else
-                <div class="signature-line"></div>
-            @endif
-            <strong>{{ $report->signer_name ?: '...........................' }}</strong>
+            @php
+                $signatureDate = $report->signature_date ?: $report->interview_date;
+                $monthNames = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+            @endphp
+            <div class="signature-date">{{ $report->location ?: 'Tanah Bumbu' }}, {{ $signatureDate->format('j') }} {{ $monthNames[(int) $signatureDate->format('n')] }} {{ $signatureDate->format('Y') }}</div>
+            <div class="signature-image-wrap">
+                @if($report->signature_path)
+                    <img class="signature-image" src="{{ app(\App\Support\SignatureImage::class)->pdfSource($report->signature_path) }}" alt="Tanda tangan">
+                @endif
+            </div>
+            <div class="signature-name">{{ $report->signer_name ?: '...........................' }}</div>
         </td>
     </tr>
 </table>

@@ -24,7 +24,7 @@ class InterviewController extends Controller
         $report = DB::transaction(function () use ($validated) {
             $signaturePath = $this->signaturePath($validated);
             $report = InterviewReport::create([
-                ...collect($validated)->except(['signature', 'signature_upload', 'remove_signature', 'aspects'])->all(),
+                ...collect($validated)->except(['signature', 'signature_source', 'signature_upload', 'remove_signature', 'aspects'])->all(),
                 'signature_path' => $signaturePath,
                 'created_by' => auth()->id(),
             ]);
@@ -54,7 +54,7 @@ class InterviewController extends Controller
         }
 
         return ! empty($validated['signature'])
-            ? $signature->storeDataUrl($validated['signature'])
+            ? $signature->storeDataUrl($validated['signature'], $validated['signature_source'] ?? 'digital')
             : null;
     }
 }

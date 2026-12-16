@@ -20,7 +20,6 @@ class InterviewRequest extends FormRequest
             'target_position' => ['required', 'string', 'max:255'],
             'department' => ['required', 'string', 'max:255'],
             'interview_date' => ['required', 'date'],
-            'additional_notes' => ['nullable', 'string'],
             'interview_suggestions' => ['nullable', 'string'],
             'recommendation_grade' => ['required', 'string', 'max:100'],
             'recommendation_position' => ['required', 'string', 'max:255'],
@@ -29,6 +28,7 @@ class InterviewRequest extends FormRequest
             'signature_date' => ['nullable', 'date'],
             'signer_name' => ['nullable', 'string', 'max:255'],
             'signature' => ['nullable', 'string', 'max:2800000'],
+            'signature_source' => ['nullable', Rule::in(['digital', 'uploaded'])],
             'signature_upload' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
             'remove_signature' => ['sometimes', 'boolean'],
         ];

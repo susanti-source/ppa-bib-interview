@@ -91,6 +91,12 @@ class InterviewAssessmentNotesTest extends TestCase
     {
         $response = $this->get(route('interview.create'))->assertOk();
 
+        $response->assertDontSee('Reset Form')
+            ->assertSee('Simpan / Kirim Laporan')
+            ->assertSee('name="interview_suggestions"', false)
+            ->assertSee('rows="6"', false)
+            ->assertDontSee('name="additional_notes"', false);
+
         foreach (array_keys(InterviewCriteria::ASPECTS) as $aspect) {
             $response->assertSee('name="aspects[' . md5($aspect) . '][notes]"', false);
             $scoreInput = 'name="aspects[' . md5($aspect) . '][score]"';
@@ -98,31 +104,56 @@ class InterviewAssessmentNotesTest extends TestCase
         }
     }
 
-    public function test_uploaded_jpg_signature_can_be_replaced_by_a_digital_signature_and_renders_in_reports(): void
+    public function test_edit_keeps_interview_note_and_preserves_legacy_additional_notes(): void
+    {
+        $payload = $this->validReportPayload();
+        $this->post(route('interview.store'), $payload)->assertRedirect();
+        $report = InterviewReport::query()->where('applicant_name', $payload['applicant_name'])->firstOrFail();
+        $report->update(['additional_notes' => 'Catatan lama']);
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.edit', $report))
+            ->assertOk()
+            ->assertSee('name="interview_suggestions"', false)
+            ->assertDontSee('name="additional_notes"', false);
+
+        $payload['interview_suggestions'] = 'Catatan diperbarui';
+        $payload['additional_notes'] = 'Tidak boleh menimpa data lama';
+        $this->put(route('admin.reports.update', $report), $payload)->assertRedirect();
+
+        $report->refresh();
+        $this->assertSame('Catatan lama', $report->additional_notes);
+        $this->assertSame('Catatan diperbarui', $report->interview_suggestions);
+        $this->get(route('admin.reports.show', $report))
+            ->assertOk()
+            ->assertSee('Catatan diperbarui');
+    }
+
+    public function test_uploaded_signature_can_be_replaced_by_a_digital_signature_and_renders_in_reports(): void
     {
         Storage::fake('public');
         $payload = $this->validReportPayload();
-        $payload['signature_upload'] = UploadedFile::fake()->createWithContent(
-            'signature.jpg',
-            file_get_contents(public_path('images/dashboard-mining.jpeg'))
-        );
+        $payload['signature'] = 'data:image/png;base64,' . base64_encode(file_get_contents(public_path('images/logo-ppa.png')));
+        $payload['signature_source'] = 'uploaded';
 
         $this->post(route('interview.store'), $payload)->assertRedirect();
         $report = InterviewReport::query()->where('applicant_name', $payload['applicant_name'])->firstOrFail();
-        $jpgPath = $report->signature_path;
-        $this->assertStringEndsWith('.jpg', $jpgPath);
-        Storage::disk('public')->assertExists($jpgPath);
+        $uploadedPath = $report->signature_path;
+        $this->assertStringStartsWith('signatures/uploaded/', $uploadedPath);
+        $this->assertStringEndsWith('.png', $uploadedPath);
+        Storage::disk('public')->assertExists($uploadedPath);
 
         $admin = User::factory()->create();
         $this->actingAs($admin)
             ->get(route('admin.reports.show', $report))
             ->assertOk()
-            ->assertSee(asset('storage/' . $jpgPath), false);
+            ->assertSee(asset('storage/' . $uploadedPath), false);
         $this->get(route('admin.reports.edit', $report))
             ->assertOk()
-            ->assertSee(asset('storage/' . $jpgPath), false);
+            ->assertSee(asset('storage/' . $uploadedPath), false);
         $this->assertStringContainsString(
-            Storage::disk('public')->path($jpgPath),
+            Storage::disk('public')->path($uploadedPath),
             view('pdf.report', compact('report'))->render()
         );
         $this->get(route('admin.reports.pdf.inline', $report))
@@ -135,9 +166,10 @@ class InterviewAssessmentNotesTest extends TestCase
         $this->put(route('admin.reports.update', $report), $payload)->assertRedirect();
 
         $report->refresh();
-        $this->assertNotSame($jpgPath, $report->signature_path);
+        $this->assertNotSame($uploadedPath, $report->signature_path);
+        $this->assertStringStartsWith('signatures/digital/', $report->signature_path);
         $this->assertStringEndsWith('.png', $report->signature_path);
-        Storage::disk('public')->assertMissing($jpgPath);
+        Storage::disk('public')->assertMissing($uploadedPath);
         Storage::disk('public')->assertExists($report->signature_path);
         $this->get(route('admin.reports.show', $report))
             ->assertOk()
@@ -149,6 +181,54 @@ class InterviewAssessmentNotesTest extends TestCase
         $this->get(route('admin.reports.pdf.inline', $report))
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
+
+        $digitalPath = $report->signature_path;
+        $payload = $this->validReportPayload();
+        $payload['remove_signature'] = '1';
+        $this->put(route('admin.reports.update', $report), $payload)->assertRedirect();
+        $report->refresh();
+        $this->assertNull($report->signature_path);
+        Storage::disk('public')->assertMissing($digitalPath);
+        $this->assertStringNotContainsString('<img class="signature-image"', view('pdf.report', compact('report'))->render());
+    }
+
+    public function test_uploaded_gray_png_background_is_whitened_without_erasing_ink(): void
+    {
+        Storage::fake('public');
+        $payload = $this->validReportPayload();
+        $payload['signature_upload'] = UploadedFile::fake()->createWithContent('signature.png', $this->graySignaturePng());
+
+        $this->post(route('interview.store'), $payload)->assertRedirect();
+        $report = InterviewReport::query()->where('applicant_name', $payload['applicant_name'])->firstOrFail();
+        $this->assertStringStartsWith('signatures/uploaded/', $report->signature_path);
+
+        $storedImage = imagecreatefromstring(Storage::disk('public')->get($report->signature_path));
+        $background = imagecolorsforindex($storedImage, imagecolorat($storedImage, 1, 1));
+        $ink = imagecolorsforindex($storedImage, imagecolorat($storedImage, 10, 10));
+        $this->assertGreaterThanOrEqual(245, $background['red']);
+        $this->assertGreaterThanOrEqual(245, $background['green']);
+        $this->assertGreaterThanOrEqual(245, $background['blue']);
+        $this->assertLessThan(100, $ink['red']);
+        imagedestroy($storedImage);
+    }
+
+    public function test_transparent_signature_png_is_composited_onto_white(): void
+    {
+        Storage::fake('public');
+        $payload = $this->validReportPayload();
+        $payload['signature_upload'] = UploadedFile::fake()->createWithContent('transparent-signature.png', $this->transparentSignaturePng());
+
+        $this->post(route('interview.store'), $payload)->assertRedirect();
+        $report = InterviewReport::query()->where('applicant_name', $payload['applicant_name'])->firstOrFail();
+        $storedImage = imagecreatefromstring(Storage::disk('public')->get($report->signature_path));
+        $background = imagecolorsforindex($storedImage, imagecolorat($storedImage, 1, 1));
+        $ink = imagecolorsforindex($storedImage, imagecolorat($storedImage, 10, 10));
+
+        $this->assertSame(255, $background['red']);
+        $this->assertSame(255, $background['green']);
+        $this->assertSame(255, $background['blue']);
+        $this->assertLessThan(100, $ink['red']);
+        imagedestroy($storedImage);
     }
 
     public function test_migration_preserves_legacy_safety_score_and_does_not_invent_new_ratings(): void
@@ -258,5 +338,35 @@ class InterviewAssessmentNotesTest extends TestCase
             'signer_name' => 'Penguji',
             'aspects' => $aspects,
         ];
+    }
+
+    private function graySignaturePng(): string
+    {
+        $image = imagecreatetruecolor(20, 20);
+        imagefill($image, 0, 0, imagecolorallocate($image, 190, 190, 190));
+        imagesetthickness($image, 3);
+        imageline($image, 4, 10, 16, 10, imagecolorallocate($image, 10, 10, 10));
+        ob_start();
+        imagepng($image);
+        $binary = ob_get_clean();
+        imagedestroy($image);
+
+        return $binary;
+    }
+
+    private function transparentSignaturePng(): string
+    {
+        $image = imagecreatetruecolor(20, 20);
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        imagefill($image, 0, 0, imagecolorallocatealpha($image, 0, 0, 0, 127));
+        imagealphablending($image, true);
+        imageline($image, 4, 10, 16, 10, imagecolorallocate($image, 10, 10, 10));
+        ob_start();
+        imagepng($image);
+        $binary = ob_get_clean();
+        imagedestroy($image);
+
+        return $binary;
     }
 }
